@@ -108,6 +108,27 @@ class AdbPairDialogFragment : DialogFragment() {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isVisible = false
             }
         }
+
+        if (LocalNetworkPermission.request(this)) {
+            viewModel.startDiscovery()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == LocalNetworkPermission.REQUEST_CODE) {
+            if (LocalNetworkPermission.isGrantedResult(requestCode, grantResults)) {
+                viewModel.startDiscovery()
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    R.string.notification_adb_pairing_no_local_network,
+                    Toast.LENGTH_LONG
+                ).show()
+                dismissAllowingStateLoss()
+            }
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -169,7 +190,7 @@ private class ViewModel(context: Context) : androidx.lifecycle.ViewModel() {
         _port.postValue(it)
     }
 
-    init {
+    fun startDiscovery() {
         adbMdns.start()
     }
 

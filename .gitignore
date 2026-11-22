@@ -11,3 +11,6 @@
 /manager/signing.properties
 /out
 /signing.properties
+# Local signing material
+/signing.jks
+*.keystore

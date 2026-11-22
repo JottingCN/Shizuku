@@ -1,4 +1,6 @@
 import java.nio.file.Paths
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 import com.android.build.gradle.internal.tasks.CompileArtProfileTask
 
 plugins {
@@ -47,8 +49,10 @@ android {
             version = "3.31.0+"
         }
     }
-    kotlinOptions {
-        jvmTarget = "21"
+    kotlin {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+        }
     }
     packagingOptions {
         jniLibs {
@@ -87,21 +91,37 @@ materialThemeBuilder {
     generateTextColors = true
 }
 
-def collapseReleaseResourceNames = task('collapseReleaseResourceNames').doLast {
-    def aapt2 = Paths.get(project.android.sdkDirectory.path, 'build-tools', project.android.buildToolsVersion, 'aapt2')
-    def zip = Paths.get(project.buildDir.path, 'intermediates',
-            'optimized_processed_res', 'release', 'optimizeReleaseResources', 'resources-release-optimize.ap_')
-    def optimized = new File("${zip}.opt")
-    def cmd = exec {
-        commandLine aapt2, 'optimize', '--collapse-resource-names',
-                '--resources-config-path', 'aapt2-resources.cfg',
-                '-o', optimized, zip
-        ignoreExitValue false
+abstract class CollapseResourceNamesTask extends DefaultTask {
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Internal
+    File aapt2
+    @Internal
+    File resourcesApk
+    @Internal
+    File resourcesConfig
+
+    @TaskAction
+    void collapse() {
+        File optimized = new File("${resourcesApk}.opt")
+        execOperations.exec {
+            commandLine aapt2, 'optimize', '--collapse-resource-names',
+                    '--resources-config-path', resourcesConfig,
+                    '-o', optimized, resourcesApk
+            ignoreExitValue false
+        }
+        if (resourcesApk.delete()) {
+            optimized.renameTo(resourcesApk)
+        }
     }
-    if (cmd.exitValue == 0) {
-        delete(zip)
-        optimized.renameTo("$zip")
-    }
+}
+
+def collapseReleaseResourceNames = tasks.register('collapseReleaseResourceNames', CollapseResourceNamesTask) {
+    aapt2 = Paths.get(project.android.sdkDirectory.path, 'build-tools', project.android.buildToolsVersion, 'aapt2').toFile()
+    resourcesApk = Paths.get(project.layout.buildDirectory.get().asFile.path, 'intermediates',
+            'optimized_processed_res', 'release', 'optimizeReleaseResources', 'resources-release-optimize.ap_').toFile()
+    resourcesConfig = rootProject.file('manager/aapt2-resources.cfg')
 }
 
 afterEvaluate {
@@ -147,6 +167,7 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
 
     implementation project(':server')
+    implementation project(':common')
     implementation project(':rish')
     implementation project(':starter')
     implementation project(':api')
@@ -186,7 +207,7 @@ dependencies {
     implementation 'io.github.vvb2060.ndk:boringssl:20250114'
     implementation 'org.lsposed.libcxx:libcxx:27.0.12077973'
 
-    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.2'
 
     implementation 'org.bouncycastle:bcpkix-jdk18on:1.80'
 

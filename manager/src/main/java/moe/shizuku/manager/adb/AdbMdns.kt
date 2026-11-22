@@ -14,7 +14,7 @@ import java.net.ServerSocket
 
 @RequiresApi(Build.VERSION_CODES.R)
 class AdbMdns(
-    context: Context, private val serviceType: String,
+    private val context: Context, private val serviceType: String,
     private val observer: Observer<Int>
 ) {
 
@@ -24,12 +24,18 @@ class AdbMdns(
     private val listener = DiscoveryListener(this)
     private val nsdManager: NsdManager = context.getSystemService(NsdManager::class.java)
 
-    fun start() {
-        if (running) return
+    /** Returns false when discovery could not be started. */
+    fun start(): Boolean {
+        if (running) return true
+        if (!LocalNetworkPermission.isGranted(context)) {
+            Log.w(TAG, "ACCESS_LOCAL_NETWORK is not granted, $serviceType cannot be discovered")
+            return false
+        }
         running = true
         if (!registered) {
             nsdManager.discoverServices(serviceType, NsdManager.PROTOCOL_DNS_SD, listener)
         }
+        return true
     }
 
     fun stop() {
@@ -115,7 +121,9 @@ class AdbMdns(
     }
 
     internal class ResolveListener(private val adbMdns: AdbMdns) : NsdManager.ResolveListener {
-        override fun onResolveFailed(nsdServiceInfo: NsdServiceInfo, i: Int) {}
+        override fun onResolveFailed(nsdServiceInfo: NsdServiceInfo, errorCode: Int) {
+            Log.w(TAG, "onResolveFailed: ${nsdServiceInfo.serviceName}, $errorCode")
+        }
 
         override fun onServiceResolved(nsdServiceInfo: NsdServiceInfo) {
             adbMdns.onServiceResolved(nsdServiceInfo)

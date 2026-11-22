@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
@@ -17,6 +18,7 @@ import androidx.lifecycle.MutableLiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import moe.shizuku.manager.R
 import moe.shizuku.manager.adb.AdbMdns
+import moe.shizuku.manager.adb.LocalNetworkPermission
 import moe.shizuku.manager.databinding.AdbDialogBinding
 import moe.shizuku.manager.starter.StarterActivity
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -59,7 +61,6 @@ class AdbDialogFragment : DialogFragment() {
     }
 
     private fun onDialogShow(dialog: AlertDialog) {
-        adbMdns.start()
         val context = dialog.context
         if (context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED) {
             val cr = context.contentResolver
@@ -86,6 +87,31 @@ class AdbDialogFragment : DialogFragment() {
             if (it > 65535 || it < 1) return@observe
             startAndDismiss(it)
         }
+
+        if (LocalNetworkPermission.request(this)) {
+            adbMdns.start()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == LocalNetworkPermission.REQUEST_CODE) {
+            if (LocalNetworkPermission.isGrantedResult(requestCode, grantResults)) {
+                adbMdns.start()
+            } else {
+                showLocalNetworkPermissionRequired()
+                dismissAllowingStateLoss()
+            }
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    private fun showLocalNetworkPermissionRequired() {
+        Toast.makeText(
+            requireContext(),
+            R.string.notification_adb_pairing_no_local_network,
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun startAndDismiss(port: Int) {

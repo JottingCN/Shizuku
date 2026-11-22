@@ -1,5 +1,6 @@
 package moe.shizuku.manager.adb
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -14,6 +15,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.R
 import moe.shizuku.manager.app.AppBarActivity
 import moe.shizuku.manager.databinding.AdbPairingTutorialActivityBinding
 import rikka.compatibility.DeviceCompatibility
@@ -24,6 +26,8 @@ class AdbPairingTutorialActivity : AppBarActivity() {
     private lateinit var binding: AdbPairingTutorialActivityBinding
 
     private var notificationEnabled: Boolean = false
+
+    private var localNetworkPermissionRequested = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +40,7 @@ class AdbPairingTutorialActivity : AppBarActivity() {
         notificationEnabled = isNotificationEnabled()
 
         if (notificationEnabled) {
-            startPairingService()
+            startPairingServiceWithPermission()
         }
 
         binding.apply {
@@ -96,9 +100,40 @@ class AdbPairingTutorialActivity : AppBarActivity() {
             syncNotificationEnabled()
 
             if (newNotificationEnabled) {
-                startPairingService()
+                startPairingServiceWithPermission()
             }
         }
+    }
+
+    private fun startPairingServiceWithPermission() {
+        if (LocalNetworkPermission.isGranted(this)) {
+            startPairingService()
+            return
+        }
+        if (localNetworkPermissionRequested) {
+            return
+        }
+        localNetworkPermissionRequested = true
+        requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK),
+            LocalNetworkPermission.REQUEST_CODE
+        )
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == LocalNetworkPermission.REQUEST_CODE) {
+            if (LocalNetworkPermission.isGrantedResult(requestCode, grantResults)) {
+                startPairingService()
+            } else {
+                Toast.makeText(
+                    this,
+                    R.string.notification_adb_pairing_no_local_network,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     private fun startPairingService() {

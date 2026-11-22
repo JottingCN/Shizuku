@@ -118,10 +118,16 @@ class AdbPairingService : Service() {
         return START_REDELIVER_INTENT
     }
 
-    private fun startSearch() {
-        if (started) return
+    /** Returns false when the search could not be started. */
+    private fun startSearch(): Boolean {
+        if (started) return true
+        val mdns = AdbMdns(this, AdbMdns.TLS_PAIRING, observer)
+        if (!mdns.start()) {
+            return false
+        }
+        adbMdns = mdns
         started = true
-        adbMdns = AdbMdns(this, AdbMdns.TLS_PAIRING, observer).apply { start() }
+        return true
     }
 
     private fun stopSearch() {
@@ -136,7 +142,9 @@ class AdbPairingService : Service() {
     }
 
     private fun onStart(): Notification {
-        startSearch()
+        if (!startSearch()) {
+            return noLocalNetworkNotification
+        }
         return searchingNotification
     }
 
@@ -304,6 +312,15 @@ class AdbPairingService : Service() {
             .setSmallIcon(R.drawable.ic_system_icon)
             .setContentTitle(getString(R.string.notification_adb_pairing_searching_for_service_title))
             .addAction(stopNotificationAction)
+            .build()
+    }
+
+    private val noLocalNetworkNotification by unsafeLazy {
+        Notification.Builder(this, notificationChannel)
+            .setColor(getColor(R.color.notification))
+            .setSmallIcon(R.drawable.ic_system_icon)
+            .setContentTitle(getString(R.string.notification_adb_pairing_failed_title))
+            .setContentText(getString(R.string.notification_adb_pairing_no_local_network))
             .build()
     }
 
