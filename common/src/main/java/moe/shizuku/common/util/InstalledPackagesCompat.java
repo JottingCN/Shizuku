@@ -2,8 +2,7 @@ package moe.shizuku.common.util;
 
 import android.content.pm.IPackageManager;
 import android.content.pm.PackageInfo;
-import android.content.pm.ParceledListSlice;
-import android.os.Build;
+import android.util.Log;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -19,13 +18,12 @@ import rikka.hidden.compat.util.SystemServiceBinder;
  * against the old signature fails with {@link NoSuchMethodError} and the app list ends up empty
  * (the manager shows no authorized apps, and the server cannot send its binder to clients).
  * <p>
- * Both the Android 13+ {@code long} flags variant and the {@code PackageInfoList} return type are
- * resolved at runtime. {@code PackageInfoList} extends {@code ParceledListSlice}, so
- * {@code getList()} works for either return type without touching the concrete class.
+ * Both the Android 13+ {@code long} flags variant and the list wrapper's {@code getList()} method
+ * are resolved at runtime, so neither the old nor the new return type is linked directly.
  */
 public final class InstalledPackagesCompat {
 
-    private static final int ANDROID_13 = 33;
+    private static final String TAG = "InstalledPackagesCompat";
 
     // Shares the Shizuku binder wrapper the manager installs through
     // SystemServiceBinder.setOnGetBinderListener, so privileged calls still go through the server.
@@ -40,12 +38,12 @@ public final class InstalledPackagesCompat {
     public static List<PackageInfo> getInstalledPackagesNoThrow(long flags, int userId) {
         try {
             return getInstalledPackages(flags, userId);
-        } catch (Throwable ignored) {
+        } catch (Throwable tr) {
+            Log.w(TAG, "Failed to get installed packages for user " + userId, tr);
             return Collections.emptyList();
         }
     }
 
-    @SuppressWarnings("unchecked")
     public static List<PackageInfo> getInstalledPackages(long flags, int userId) throws Throwable {
         IPackageManager pm = PACKAGE_MANAGER.get();
         if (pm == null) {
@@ -54,16 +52,17 @@ public final class InstalledPackagesCompat {
 
         Method method = getInstalledPackages;
         if (method == null) {
-            Class<IPackageManager> iface = IPackageManager.class;
-            method = Build.VERSION.SDK_INT >= ANDROID_13
-                    ? iface.getMethod("getInstalledPackages", long.class, int.class)
-                    : iface.getMethod("getInstalledPackages", int.class, int.class);
+            try {
+                method = IPackageManager.class.getMethod("getInstalledPackages", long.class, int.class);
+            } catch (NoSuchMethodException e) {
+                method = IPackageManager.class.getMethod("getInstalledPackages", int.class, int.class);
+            }
             getInstalledPackages = method;
         }
 
         Object slice;
         try {
-            slice = Build.VERSION.SDK_INT >= ANDROID_13
+            slice = method.getParameterTypes()[0] == long.class
                     ? method.invoke(pm, flags, userId)
                     : method.invoke(pm, (int) flags, userId);
         } catch (InvocationTargetException e) {
@@ -74,7 +73,21 @@ public final class InstalledPackagesCompat {
             return Collections.emptyList();
         }
 
-        List<PackageInfo> list = ((ParceledListSlice<PackageInfo>) slice).getList();
-        return list != null ? list : Collections.<PackageInfo>emptyList();
+        Object result;
+        try {
+            result = slice.getClass().getMethod("getList").invoke(slice);
+        } catch (InvocationTargetException e) {
+            throw e.getCause() != null ? e.getCause() : e;
+        }
+        if (result == null) {
+            return Collections.emptyList();
+        }
+        if (!(result instanceof List<?>)) {
+            throw new IllegalStateException("Unexpected installed package list type: "
+                    + result.getClass().getName());
+        }
+        @SuppressWarnings("unchecked")
+        List<PackageInfo> list = (List<PackageInfo>) result;
+        return list;
     }
 }
