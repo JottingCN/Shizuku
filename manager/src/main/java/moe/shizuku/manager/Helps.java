@@ -40,6 +40,6 @@ public class Helps {
 
         SUI.put("en", "https://github.com/RikkaApps/Sui");
 
-        RISH.put("en", "https://github.com/RikkaApps/Shizuku-API/tree/master/rish");
+        RISH.put("en", "https://github.com/JottingCN/Shizuku-API/tree/master/rish");
     }
 }
