@@ -19,6 +19,7 @@ import moe.shizuku.manager.ShizukuSettings.LaunchMethod
 import moe.shizuku.manager.adb.AdbClient
 import moe.shizuku.manager.adb.AdbKey
 import moe.shizuku.manager.adb.AdbMdns
+import moe.shizuku.manager.adb.LocalNetworkPermission
 import moe.shizuku.manager.adb.PreferenceAdbKeyStore
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.utils.UserHandleCompat
@@ -41,6 +42,10 @@ class BootCompleteReceiver : BroadcastReceiver() {
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU // https://r.android.com/2128832
             && context.checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
             && ShizukuSettings.getLastLaunchMode() == LaunchMethod.ADB) {
+            if (!LocalNetworkPermission.isGranted(context)) {
+                Log.w(AppConstants.TAG, "Local network permission is not granted, skip ADB start on boot")
+                return
+            }
             adbStart(context)
         } else {
             Log.w(AppConstants.TAG, "No support start on boot")
